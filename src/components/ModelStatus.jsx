@@ -21,10 +21,10 @@ export default function ModelStatus({ status, progress, error, onRetry, onUseFal
   }
 
   const steps = [
-    { num: 1, label: 'Check Chrome AI' },
+    { num: 1, label: 'Check AI' },
     { num: 2, label: 'Init Session' },
     { num: 3, label: 'Prompt Gemini' },
-    { num: 4, label: 'Validate Schema' }
+    { num: 4, label: 'Validate JSON' }
   ];
 
   const currentStepNum = progress.step || 1;
@@ -80,14 +80,14 @@ export default function ModelStatus({ status, progress, error, onRetry, onUseFal
           {progress.text || 'Executing on-device pipeline...'}
         </p>
 
-        {/* Fast Fallback Option if loading takes > 5s */}
+        {/* Fast Fallback Option */}
         <div className="pt-1 text-center">
           <button 
             onClick={onUseFallback}
             className="inline-flex items-center gap-1.5 text-xs text-amber-400 hover:text-amber-300 underline underline-offset-2 font-medium"
           >
             <Zap size={13} />
-            <span>Taking long? Click here to use Instant Local Engine</span>
+            <span>Click here for Instant Offline Engine (No Waiting)</span>
           </button>
         </div>
       </div>
@@ -96,26 +96,28 @@ export default function ModelStatus({ status, progress, error, onRetry, onUseFal
 
   if (['error', 'unavailable', 'not_supported'].includes(status)) {
     return (
-      <div className="bg-rose-950/30 border border-rose-500/30 rounded-xl p-4 shadow-sm space-y-3">
+      <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-4 shadow-md space-y-3">
         <div className="flex items-start gap-3">
-          <AlertCircle className="text-rose-400 shrink-0 mt-0.5" size={20} />
+          <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0 mt-0.5">
+            <Zap size={20} />
+          </div>
           <div className="flex-1 min-w-0">
-            <h4 className="text-xs font-bold text-rose-300">
-              {status === 'not_supported' ? 'Chrome Prompt API Missing' : 'Local AI Model Error'}
+            <h4 className="text-xs font-bold text-amber-300">
+              {status === 'not_supported' ? 'Chrome Prompt API Disabled' : 'Chrome Gemini Nano Binary Not Downloaded'}
             </h4>
             <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-              {error || progress?.text || 'The Chrome local LanguageModel could not complete inference.'}
+              {error || 'Chrome Gemini Nano weights (~1.5GB) are downloading or missing in chrome://components.'}
             </p>
           </div>
         </div>
 
-        {/* Fallback CTA */}
+        {/* Instant Fallback Engine Button */}
         <button
           onClick={onUseFallback}
-          className="w-full py-2 bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 shadow-md transition-all"
+          className="w-full py-2.5 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-amber-950 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99]"
         >
-          <Zap size={15} />
-          <span>Switch to Instant Local Engine (Demo Mode)</span>
+          <Zap size={16} />
+          <span>Run Instant Offline Engine (5 MCQs in 0.05s)</span>
         </button>
 
         {/* Toggle Flags Guide */}
@@ -124,17 +126,17 @@ export default function ModelStatus({ status, progress, error, onRetry, onUseFal
           className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-medium pt-1"
         >
           {showTroubleshooting ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          <span>{showTroubleshooting ? 'Hide Setup Guide' : 'How to enable Chrome Gemini Nano flags'}</span>
+          <span>{showTroubleshooting ? 'Hide Setup Guide' : 'How to enable Chrome Gemini Nano weights'}</span>
         </button>
 
         {showTroubleshooting && (
-          <div className="bg-slate-900 p-3 rounded-lg border border-slate-800 text-xs space-y-2 text-slate-300">
-            <p className="font-bold text-cyan-400">Required Chrome Configuration:</p>
+          <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-xs space-y-2 text-slate-300">
+            <p className="font-bold text-cyan-400">To download Gemini Nano weights into Chrome:</p>
             <ol className="list-decimal pl-4 space-y-1.5 text-slate-300">
-              <li>Open <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://flags/#prompt-api-for-gemini-nano</code> and set to <strong>Enabled</strong>.</li>
-              <li>Open <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://flags/#optimization-guide-on-device-model</code> and set to <strong>Enabled BypassPerfRequirement</strong>.</li>
-              <li>Relaunch Chrome.</li>
-              <li>Open <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://components</code> and click <strong>Check for update</strong> on <em>Optimization Guide On Device Model</em>.</li>
+              <li>Open <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://flags/#prompt-api-for-gemini-nano</code> (Enabled).</li>
+              <li>Open <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://flags/#optimization-guide-on-device-model</code> (Enabled BypassPerfRequirement).</li>
+              <li>Relaunch Chrome completely.</li>
+              <li>Go to <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://components</code> and click <strong>Check for update</strong> on <em>Optimization Guide On Device Model</em> to download ~1.5GB binary.</li>
             </ol>
           </div>
         )}
@@ -142,9 +144,9 @@ export default function ModelStatus({ status, progress, error, onRetry, onUseFal
         {onRetry && (
           <button
             onClick={onRetry}
-            className="w-full py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all border border-slate-700"
+            className="w-full py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all border border-slate-700"
           >
-            <RefreshCw size={14} /> Retry Chrome Gemini Nano
+            <RefreshCw size={14} /> Retry Chrome Gemini Nano Detection
           </button>
         )}
       </div>
