@@ -1,35 +1,26 @@
-import { getSchemaDescription } from './schema.js';
-
 /**
- * System instruction for Chrome LanguageModel
+ * Concise system instruction for Chrome LanguageModel (Gemini Nano)
  */
-export const SYSTEM_PROMPT = `You are Quizora, an expert AI educational assistant. 
-Your job is to read technical study passages and construct high-quality, rigorous Multiple Choice Questions (MCQs) for active recall practice.
-
-Rules:
-1. Generate exactly 5 distinct multiple choice questions based strictly on the provided passage.
-2. Output MUST be valid JSON adhering exactly to the specified JSON Schema. Do NOT include markdown code blocks (\`\`\`json), comments, or introductory text.
-3. Each question must have exactly 4 plausible option choices.
-4. "correctAnswer" MUST be identical to one of the strings listed in "options".
-5. "difficulty" must be one of: "easy", "medium", or "hard".
-6. "source" must be a direct excerpt or sentence quote from the passage.`;
+export const SYSTEM_PROMPT = `You are Quizora AI. Create 5 multiple choice questions in valid JSON format based on the passage provided. Return ONLY a JSON array.`;
 
 /**
- * Builds prompt string for generating 5 MCQs from a text passage.
+ * Compact prompt builder optimized for Chrome Gemini Nano's token context window.
  * 
  * @param {string} passage - The source study material text
- * @returns {string} Fully structured prompt for local model
+ * @returns {string} Structured prompt
  */
 export function buildMCQPrompt(passage) {
-  return `Generate exactly 5 Multiple Choice Questions based on the following study passage.
+  return `Read this passage and generate 5 multiple choice questions:
 
-PASSAGE:
-"""
-${passage}
-"""
+"${passage}"
 
-TARGET JSON SCHEMA:
-${getSchemaDescription()}
+Format as a JSON array of 5 objects with keys:
+- "question": string
+- "options": array of 4 strings
+- "correctAnswer": string (must match one option verbatim)
+- "explanation": string
+- "difficulty": "easy" | "medium" | "hard"
+- "source": string quote from text
 
-Output ONLY raw JSON array matching the target schema:`;
+Return JSON array only:`;
 }

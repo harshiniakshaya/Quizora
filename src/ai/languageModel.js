@@ -1,5 +1,4 @@
 import { buildMCQPrompt, SYSTEM_PROMPT } from './prompts.js';
-import { MCQ_QUIZ_SCHEMA } from './schema.js';
 
 /**
  * Normalizes global LanguageModel API detection across Chrome versions.
@@ -129,7 +128,7 @@ export function generateFallbackMCQs() {
 }
 
 /**
- * Generates 5 MCQs using Chrome Built-in LanguageModel API with visible progress & generous timeouts.
+ * Generates 5 MCQs using Chrome Built-in LanguageModel API with optimized lightweight prompt structure.
  * 
  * @param {string} passage - The source passage
  * @param {Function} onProgress - Detailed step progress callback
@@ -162,7 +161,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
     );
   }
 
-  // Step 2: Session Initialization with 25s timeout
+  // Step 2: Session Initialization
   onProgress({
     step: 2,
     totalSteps: 4,
@@ -180,20 +179,6 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
       systemPrompt: SYSTEM_PROMPT
     };
 
-    if (typeof lm.capabilities === 'function') {
-      try {
-        const caps = await lm.capabilities();
-        if (caps.supportsJsonSchema || caps.responseSchema) {
-          createOptions.responseConstraint = {
-            type: 'json_schema',
-            schema: MCQ_QUIZ_SCHEMA
-          };
-        }
-      } catch (e) {
-        // ignore
-      }
-    }
-
     createOptions.monitor = (m) => {
       if (m?.addEventListener) {
         m.addEventListener('downloadprogress', (e) => {
@@ -210,14 +195,23 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
       }
     };
 
-    // 25 second timeout on session creation
-    session = await withTimeout(
-      lm.create(createOptions),
-      25000,
-      'Model session initialization timed out (25s). Gemini Nano weights may be downloading (~1.5GB) or initializing GPU shaders.'
-    );
+    // Attempt creation with system prompt, fallback to plain creation if systemPrompt fails
+    try {
+      session = await withTimeout(
+        lm.create(createOptions),
+        15000,
+        'Model session initialization timed out (15s).'
+      );
+    } catch (createErr) {
+      console.warn('lm.create with systemPrompt failed, retrying simple lm.create():', createErr);
+      session = await withTimeout(
+        lm.create(),
+        15000,
+        'Chrome Gemini Nano model creation failed. Model weights (~1.5GB) may be missing in chrome://components.'
+      );
+    }
 
-    // Step 3: Prompting Gemini Nano with 45s timeout and live ticker
+    // Step 3: Prompting Gemini Nano
     let secondsElapsed = 0;
     onProgress({
       step: 3,
@@ -225,7 +219,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
       percent: 75,
       status: 'generating',
       stepName: 'Step 3 of 4: Prompting Gemini Nano',
-      text: 'Sending prompt & JSON Schema to Chrome local LanguageModel (0s)...'
+      text: 'Sending lightweight prompt to Chrome local LanguageModel (0s)...'
     });
 
     tickerTimer = setInterval(() => {
@@ -233,7 +227,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
       onProgress({
         step: 3,
         totalSteps: 4,
-        percent: Math.min(75 + Math.round((secondsElapsed / 45) * 20), 95),
+        percent: Math.min(75 + Math.round((secondsElapsed / 25) * 20), 95),
         status: 'generating',
         stepName: 'Step 3 of 4: Gemini Nano Generating MCQs',
         text: `On-device Gemini Nano model inferencing... (${secondsElapsed}s elapsed)`
@@ -242,11 +236,11 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
 
     const promptText = buildMCQPrompt(passage);
     
-    // 45 second timeout on prompt execution
+    // 25 second timeout on prompt execution
     const rawResult = await withTimeout(
       session.prompt(promptText),
-      45000,
-      'Gemini Nano inference timed out (45s). Chrome on-device model took too long to respond on local hardware.'
+      25000,
+      'Gemini Nano inference timed out (25s). Chrome on-device model took too long to respond.'
     );
 
     if (tickerTimer) clearInterval(tickerTimer);
