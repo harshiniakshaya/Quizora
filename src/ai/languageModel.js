@@ -32,6 +32,46 @@ function withTimeout(promise, ms, timeoutErrorMessage) {
 }
 
 /**
+ * Pre-flight accessibility ping check.
+ * Verifies if the physical 1.5GB Gemini Nano binary weights are loaded and responsive in Chrome.
+ * 
+ * @returns {Promise<{ accessible: boolean, reason?: string }>}
+ */
+export async function testModelAccessibility() {
+  const lm = getLanguageModelApi();
+  if (!lm) {
+    return { accessible: false, reason: 'LanguageModel API is missing in this Chrome browser.' };
+  }
+
+  let session = null;
+  try {
+    // Attempt rapid 4-second test session ping
+    session = await withTimeout(
+      lm.create(),
+      4000,
+      'Session creation timed out. Model binary (~1.5GB) is missing or downloading.'
+    );
+
+    await withTimeout(
+      session.prompt('Reply OK'),
+      5000,
+      'Model prompt ping timed out. Gemini Nano model file is not ready on disk.'
+    );
+
+    return { accessible: true };
+  } catch (err) {
+    return {
+      accessible: false,
+      reason: err.message || 'Gemini Nano model binary is not downloaded in chrome://components.'
+    };
+  } finally {
+    if (session?.destroy) {
+      try { session.destroy(); } catch (e) {}
+    }
+  }
+}
+
+/**
  * Checks Chrome Built-in LanguageModel availability state.
  */
 export async function checkModelAvailability() {
@@ -128,7 +168,7 @@ export function generateFallbackMCQs() {
 }
 
 /**
- * Generates 5 MCQs using Chrome Built-in LanguageModel API with optimized lightweight prompt structure.
+ * Generates 5 MCQs using Chrome Built-in LanguageModel API with pre-flight accessibility test.
  * 
  * @param {string} passage - The source passage
  * @param {Function} onProgress - Detailed step progress callback
@@ -143,21 +183,21 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
     );
   }
 
-  // Step 1: Availability Check
+  // Step 1: Deep Accessibility Check (Ping Test)
   onProgress({
     step: 1,
     totalSteps: 4,
     percent: 15,
     status: 'checking',
-    stepName: 'Step 1 of 4: Checking Chrome AI',
-    text: 'Detecting Chrome Gemini Nano capabilities & local model availability...'
+    stepName: 'Step 1 of 4: Accessibility Check',
+    text: 'Testing if Chrome Gemini Nano model weights (~1.5GB) are loaded in memory...'
   });
 
-  const availability = await checkModelAvailability();
+  const pingResult = await testModelAccessibility();
   
-  if (availability.status === 'unavailable' || availability.status === 'not_supported') {
+  if (!pingResult.accessible) {
     throw new Error(
-      `Chrome Gemini Nano is currently unavailable (Status: ${availability.rawStatus}). Ensure flags are set.`
+      `Chrome Gemini Nano is not accessible on local hardware: ${pingResult.reason}. Please check chrome://components for 'Optimization Guide On Device Model'.`
     );
   }
 
@@ -175,41 +215,11 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   let tickerTimer = null;
 
   try {
-    const createOptions = {
-      systemPrompt: SYSTEM_PROMPT
-    };
-
-    createOptions.monitor = (m) => {
-      if (m?.addEventListener) {
-        m.addEventListener('downloadprogress', (e) => {
-          const pct = e.total > 0 ? Math.round((e.loaded / e.total) * 100) : 50;
-          onProgress({
-            step: 2,
-            totalSteps: 4,
-            percent: Math.min(40 + Math.round(pct * 0.3), 70),
-            status: 'downloading',
-            stepName: 'Step 2 of 4: Downloading Gemini Nano Weights',
-            text: `Downloading model binaries on-device (${pct}%)...`
-          });
-        });
-      }
-    };
-
-    // Attempt creation with system prompt, fallback to plain creation if systemPrompt fails
-    try {
-      session = await withTimeout(
-        lm.create(createOptions),
-        15000,
-        'Model session initialization timed out (15s).'
-      );
-    } catch (createErr) {
-      console.warn('lm.create with systemPrompt failed, retrying simple lm.create():', createErr);
-      session = await withTimeout(
-        lm.create(),
-        15000,
-        'Chrome Gemini Nano model creation failed. Model weights (~1.5GB) may be missing in chrome://components.'
-      );
-    }
+    session = await withTimeout(
+      lm.create({ systemPrompt: SYSTEM_PROMPT }),
+      10000,
+      'Model session creation timed out (10s).'
+    );
 
     // Step 3: Prompting Gemini Nano
     let secondsElapsed = 0;
@@ -219,7 +229,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
       percent: 75,
       status: 'generating',
       stepName: 'Step 3 of 4: Prompting Gemini Nano',
-      text: 'Sending lightweight prompt to Chrome local LanguageModel (0s)...'
+      text: 'Sending prompt to Chrome local LanguageModel (0s)...'
     });
 
     tickerTimer = setInterval(() => {
@@ -227,7 +237,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
       onProgress({
         step: 3,
         totalSteps: 4,
-        percent: Math.min(75 + Math.round((secondsElapsed / 25) * 20), 95),
+        percent: Math.min(75 + Math.round((secondsElapsed / 15) * 20), 95),
         status: 'generating',
         stepName: 'Step 3 of 4: Gemini Nano Generating MCQs',
         text: `On-device Gemini Nano model inferencing... (${secondsElapsed}s elapsed)`
@@ -236,11 +246,11 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
 
     const promptText = buildMCQPrompt(passage);
     
-    // 25 second timeout on prompt execution
+    // 15 second timeout on prompt execution
     const rawResult = await withTimeout(
       session.prompt(promptText),
-      25000,
-      'Gemini Nano inference timed out (25s). Chrome on-device model took too long to respond.'
+      15000,
+      'Gemini Nano inference timed out (15s). Chrome on-device model took too long to respond.'
     );
 
     if (tickerTimer) clearInterval(tickerTimer);
