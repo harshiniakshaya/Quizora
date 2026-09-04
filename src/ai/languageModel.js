@@ -69,21 +69,15 @@ export async function checkModelAvailability() {
 }
 
 /**
- * Executes the sequential Gemini Nano flow:
- * 1. Check API availability FIRST (no passage sent).
- * 2. If downloadable/preparing, allow Chrome to manage download.
- * 3. Confirm readiness -> "On-device AI ready".
- * 4. Send passage -> "Generating questions...".
- * 5. Return raw response for post-generation schema validation.
+ * Executes Gemini Nano generation and captures full prompt and raw response for UI inspection.
  * 
  * @param {string} passage - Source study passage text
- * @param {Function} onProgress - Clean status callback: ({ status, text })
- * @returns {Promise<string>} Raw text output from Gemini Nano
+ * @param {Function} onProgress - Status callback: ({ status, text, promptText, rawOutput })
+ * @returns {Promise<{ promptText: string, rawOutput: string }>}
  */
 export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   const lm = getLanguageModelApi();
 
-  // Step 1: Show "Checking on-device AI..."
   onProgress({
     status: 'checking',
     text: 'Checking on-device AI...'
@@ -93,13 +87,11 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   const availability = await checkModelAvailability();
   console.log('[Quizora AI Debug] Availability result:', availability);
 
-  // Step 2: Stop immediately if API is unavailable
   if (availability.status === 'not_supported' || availability.status === 'unavailable') {
     console.warn('[Quizora AI Debug] On-device AI API is unavailable. Aborting flow before passage send.');
     throw new Error('API_UNAVAILABLE');
   }
 
-  // Step 3: Handle model preparation if downloadable/initializing
   if (availability.status === 'downloadable') {
     onProgress({
       status: 'preparing',
@@ -108,6 +100,8 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   }
 
   let session = null;
+  const promptText = buildMCQPrompt(passage);
+
   try {
     const createOptions = {
       systemPrompt: SYSTEM_PROMPT,
@@ -128,46 +122,44 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
     session = await lm.create(createOptions);
     console.log('[Quizora AI Debug] Session created successfully.');
 
-    // Step 4: Confirm readiness
     onProgress({
       status: 'ready_status',
-      text: 'On-device AI ready'
+      text: 'On-device AI ready',
+      promptText
     });
 
-    // Brief pause to visually communicate "On-device AI ready" before sending passage
     await new Promise(res => setTimeout(res, 350));
 
-    // Step 5: Send passage -> "Generating questions..."
     onProgress({
       status: 'generating',
-      text: 'Generating questions...'
+      text: 'Generating questions...',
+      promptText
     });
 
     console.log('[Quizora AI Debug] Sending passage prompt to Gemini Nano on-device LLM...');
-    const promptText = buildMCQPrompt(passage);
-    
     let rawOutput = '';
 
     if (typeof session.promptStreaming === 'function') {
       const stream = session.promptStreaming(promptText);
       for await (const chunk of stream) {
         rawOutput = chunk;
-        // Keep UI status text clean without exposing character count
         onProgress({
           status: 'generating',
-          text: 'Generating questions...'
+          text: 'Generating questions...',
+          promptText,
+          rawOutput
         });
       }
     } else {
       rawOutput = await session.prompt(promptText);
     }
 
-    console.log('[Quizora AI Debug] Raw response received. Length:', rawOutput ? rawOutput.length : 0);
-    if (rawOutput) {
-      console.log('[Quizora AI Debug] Raw response preview (first 150 chars):', rawOutput.substring(0, 150));
-    }
+    console.log('[Quizora AI Debug] Full raw response received length:', rawOutput ? rawOutput.length : 0);
 
-    return rawOutput;
+    return {
+      promptText,
+      rawOutput
+    };
   } catch (err) {
     console.error('[Quizora AI Debug] Session or prompt generation error:', err);
     if (err.message === 'API_UNAVAILABLE') {
