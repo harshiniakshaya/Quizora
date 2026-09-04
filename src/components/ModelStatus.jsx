@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Cpu, AlertCircle, RefreshCw, ShieldCheck, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
+import { Cpu, AlertCircle, RefreshCw, ShieldCheck, ChevronDown, ChevronUp, CheckCircle2 } from 'lucide-react';
 
 export default function ModelStatus({ status, progress, error, onRetry }) {
   const [showTroubleshooting, setShowTroubleshooting] = useState(false);
@@ -20,52 +20,41 @@ export default function ModelStatus({ status, progress, error, onRetry }) {
     );
   }
 
-  if (['checking', 'preparing', 'generating', 'validating'].includes(status)) {
+  // Active status states: checking, preparing, ready_status, generating
+  if (['checking', 'preparing', 'ready_status', 'generating'].includes(status)) {
+    const isReadyState = status === 'ready_status';
+
     return (
-      <div className="bg-slate-900/90 border border-indigo-500/30 rounded-xl p-4 shadow-md space-y-3">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-bold text-cyan-400 flex items-center gap-1.5">
+      <div className="bg-slate-900/90 border border-indigo-500/30 rounded-xl p-4 shadow-md space-y-2.5">
+        <div className="flex items-center gap-2 text-cyan-400 text-xs font-bold">
+          {isReadyState ? (
+            <CheckCircle2 size={16} className="text-emerald-400" />
+          ) : (
             <Cpu size={16} className="animate-spin text-indigo-400" />
-            <span>{progress.text || 'Generating questions...'}</span>
-          </span>
-          {progress.percent && (
-            <span className="text-xs font-mono font-bold text-indigo-300 bg-indigo-950 px-2 py-0.5 rounded border border-indigo-800/50">
-              {progress.percent}%
-            </span>
           )}
+          <span>{progress.text || 'Processing on-device AI...'}</span>
         </div>
 
-        {/* Live Progress Bar */}
-        <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden border border-slate-700/50">
+        <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
           <div 
-            className="h-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-200 ease-out" 
-            style={{ width: `${progress.percent || 40}%` }} 
+            className={`h-full bg-gradient-to-r ${isReadyState ? 'from-emerald-500 to-teal-400' : 'from-indigo-500 to-cyan-400 animate-pulse'}`} 
+            style={{ width: '100%' }} 
           />
-        </div>
-
-        {/* Streaming Info Notice */}
-        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
-          <span className="flex items-center gap-1">
-            <Sparkles size={12} className="text-cyan-400" />
-            <span>Chrome Gemini Nano on-device LLM active</span>
-          </span>
-          <span className="font-mono text-cyan-300">
-            {progress.charCount ? `${progress.charCount} chars streamed` : 'Processing tokens...'}
-          </span>
         </div>
       </div>
     );
   }
 
+  // Error states: error, unavailable, not_supported
   if (['error', 'unavailable', 'not_supported'].includes(status)) {
     return (
       <div className="bg-rose-950/30 border border-rose-500/30 rounded-xl p-4 shadow-sm space-y-3">
         <div className="flex items-start gap-3">
           <AlertCircle className="text-rose-400 shrink-0 mt-0.5" size={20} />
           <div className="flex-1 min-w-0">
-            <h4 className="text-xs font-bold text-rose-300">On-Device AI Status</h4>
+            <h4 className="text-xs font-bold text-rose-300">On-Device AI Error</h4>
             <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-              {error || 'On-device AI is not available in this Chrome environment. Please use a supported Chrome version and device.'}
+              {error || 'On-device AI is unavailable in this Chrome environment. Please use a supported Chrome version and device.'}
             </p>
           </div>
         </div>
@@ -75,7 +64,7 @@ export default function ModelStatus({ status, progress, error, onRetry }) {
           className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-medium pt-1"
         >
           {showTroubleshooting ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          <span>{showTroubleshooting ? 'Hide Chrome Requirements' : 'View Required Chrome Flags'}</span>
+          <span>{showTroubleshooting ? 'Hide Setup Guide' : 'View Required Chrome Flags'}</span>
         </button>
 
         {showTroubleshooting && (

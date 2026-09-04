@@ -12,20 +12,19 @@ function getLanguageModelApi() {
 }
 
 /**
- * Checks Chrome Built-in LanguageModel availability state before generation.
+ * Checks Chrome Built-in LanguageModel availability state before sending any passage.
  * 
- * Returns normalized status object:
- * - status: 'available' | 'downloadable' | 'unavailable' | 'not_supported'
- * - message: Human-readable diagnostic description
+ * @returns {Promise<{ status: 'available'|'downloadable'|'unavailable'|'not_supported', rawStatus: string, message: string }>}
  */
 export async function checkModelAvailability() {
   const lm = getLanguageModelApi();
 
   if (!lm) {
+    console.warn('[Quizora AI Debug] LanguageModel API object not found in browser scope.');
     return {
       status: 'not_supported',
       rawStatus: 'missing_api',
-      message: 'On-device AI is not available in this Chrome environment. Please use a supported Chrome version and device.'
+      message: 'On-device AI is unavailable in this Chrome environment. Please use a supported Chrome version and device.'
     };
   }
 
@@ -38,6 +37,8 @@ export async function checkModelAvailability() {
       const caps = await lm.capabilities();
       rawStatus = caps.available;
     }
+
+    console.log('[Quizora AI Debug] Raw Chrome API availability returned:', rawStatus);
 
     let normalized = 'unavailable';
     if (rawStatus === 'available' || rawStatus === 'readily') {
@@ -52,150 +53,128 @@ export async function checkModelAvailability() {
       status: normalized,
       rawStatus: String(rawStatus),
       message: normalized === 'available' 
-        ? 'Chrome Gemini Nano is ready on device.'
+        ? 'On-device AI ready'
         : normalized === 'downloadable'
-        ? 'Preparing on-device AI... Chrome is downloading the Gemini Nano model.'
-        : 'On-device AI is not available in this Chrome environment. Please use a supported Chrome version and device.'
+        ? 'Preparing on-device AI...'
+        : 'On-device AI is unavailable in this Chrome environment. Please use a supported Chrome version and device.'
     };
   } catch (err) {
+    console.error('[Quizora AI Debug] Error querying availability API:', err);
     return {
       status: 'unavailable',
       rawStatus: 'exception',
-      message: `Failed to check on-device AI availability: ${err.message || err}`
+      message: 'On-device AI is unavailable in this Chrome environment. Please use a supported Chrome version and device.'
     };
   }
 }
 
 /**
- * Generates 5 MCQs using Chrome Built-in LanguageModel API with live streaming progress.
+ * Executes the sequential Gemini Nano flow:
+ * 1. Check API availability FIRST (no passage sent).
+ * 2. If downloadable/preparing, allow Chrome to manage download.
+ * 3. Confirm readiness -> "On-device AI ready".
+ * 4. Send passage -> "Generating questions...".
+ * 5. Return raw response for post-generation schema validation.
  * 
- * @param {string} passage - Source study passage
- * @param {Function} onProgress - Detailed status callback
- * @returns {Promise<string>} Raw JSON response string
+ * @param {string} passage - Source study passage text
+ * @param {Function} onProgress - Clean status callback: ({ status, text })
+ * @returns {Promise<string>} Raw text output from Gemini Nano
  */
 export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   const lm = getLanguageModelApi();
 
-  if (!lm) {
-    throw new Error(
-      'On-device AI is not available in this Chrome environment. Please use a supported Chrome version and device.'
-    );
-  }
-
-  // 1. Status: Checking availability...
+  // Step 1: Show "Checking on-device AI..."
   onProgress({
     status: 'checking',
-    text: 'Checking availability...',
-    percent: 10
+    text: 'Checking on-device AI...'
   });
 
+  console.log('[Quizora AI Debug] Step 1: Ping/check Chrome on-device AI API availability FIRST...');
   const availability = await checkModelAvailability();
+  console.log('[Quizora AI Debug] Availability result:', availability);
 
+  // Step 2: Stop immediately if API is unavailable
   if (availability.status === 'not_supported' || availability.status === 'unavailable') {
-    throw new Error(
-      'On-device AI is not available in this Chrome environment. Please use a supported Chrome version and device.'
-    );
+    console.warn('[Quizora AI Debug] On-device AI API is unavailable. Aborting flow before passage send.');
+    throw new Error('API_UNAVAILABLE');
   }
 
-  // 2. Status: Preparing on-device AI... (if downloadable/initializing)
+  // Step 3: Handle model preparation if downloadable/initializing
   if (availability.status === 'downloadable') {
     onProgress({
       status: 'preparing',
-      text: 'Preparing on-device AI...',
-      percent: 30
+      text: 'Preparing on-device AI...'
     });
   }
 
   let session = null;
-  let tickerTimer = null;
-
   try {
     const createOptions = {
       systemPrompt: SYSTEM_PROMPT,
       monitor: (m) => {
         if (m && typeof m.addEventListener === 'function') {
           m.addEventListener('downloadprogress', (e) => {
-            if (e.total > 0) {
-              const pct = Math.round((e.loaded / e.total) * 100);
-              onProgress({
-                status: 'preparing',
-                text: `Preparing on-device AI... (${pct}% downloaded)`,
-                percent: Math.min(30 + Math.round(pct * 0.4), 70)
-              });
-            } else {
-              onProgress({
-                status: 'preparing',
-                text: 'Preparing on-device AI...',
-                percent: 40
-              });
-            }
+            console.log('[Quizora AI Debug] Download progress event:', e.loaded, '/', e.total);
+            onProgress({
+              status: 'preparing',
+              text: 'Preparing on-device AI...'
+            });
           });
         }
       }
     };
 
+    console.log('[Quizora AI Debug] Creating LanguageModel session...');
     session = await lm.create(createOptions);
+    console.log('[Quizora AI Debug] Session created successfully.');
 
-    // 3. Status: Generating questions... with live streaming & seconds elapsed counter
-    let startTime = Date.now();
-    let charCount = 0;
-    let fullOutput = '';
-
+    // Step 4: Confirm readiness
     onProgress({
-      status: 'generating',
-      text: 'Generating questions... (0s elapsed)',
-      percent: 50,
-      charCount: 0
+      status: 'ready_status',
+      text: 'On-device AI ready'
     });
 
-    const promptText = buildMCQPrompt(passage);
+    // Brief pause to visually communicate "On-device AI ready" before sending passage
+    await new Promise(res => setTimeout(res, 350));
 
-    // Use promptStreaming for real-time live token output if available
+    // Step 5: Send passage -> "Generating questions..."
+    onProgress({
+      status: 'generating',
+      text: 'Generating questions...'
+    });
+
+    console.log('[Quizora AI Debug] Sending passage prompt to Gemini Nano on-device LLM...');
+    const promptText = buildMCQPrompt(passage);
+    
+    let rawOutput = '';
+
     if (typeof session.promptStreaming === 'function') {
       const stream = session.promptStreaming(promptText);
-      
       for await (const chunk of stream) {
-        fullOutput = chunk;
-        charCount = chunk.length;
-        const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
-        // Estimate ~1200 characters for full 5 MCQ JSON response
-        const estPct = Math.min(50 + Math.round((charCount / 1200) * 45), 95);
-
+        rawOutput = chunk;
+        // Keep UI status text clean without exposing character count
         onProgress({
           status: 'generating',
-          text: `Generating questions... (${elapsedSec}s elapsed • ${charCount} characters streamed)`,
-          percent: estPct,
-          charCount: charCount
+          text: 'Generating questions...'
         });
       }
     } else {
-      // Ticker fallback if promptStreaming is not exposed
-      tickerTimer = setInterval(() => {
-        const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
-        onProgress({
-          status: 'generating',
-          text: `Generating questions... (${elapsedSec}s elapsed)`,
-          percent: Math.min(50 + elapsedSec * 3, 90)
-        });
-      }, 1000);
-
-      fullOutput = await session.prompt(promptText);
-      if (tickerTimer) clearInterval(tickerTimer);
+      rawOutput = await session.prompt(promptText);
     }
 
-    onProgress({
-      status: 'validating',
-      text: 'Validating questions...',
-      percent: 98
-    });
+    console.log('[Quizora AI Debug] Raw response received. Length:', rawOutput ? rawOutput.length : 0);
+    if (rawOutput) {
+      console.log('[Quizora AI Debug] Raw response preview (first 150 chars):', rawOutput.substring(0, 150));
+    }
 
-    return fullOutput;
+    return rawOutput;
   } catch (err) {
-    if (tickerTimer) clearInterval(tickerTimer);
-    console.error('Chrome LanguageModel execution error:', err);
-    throw new Error(`On-device AI generation error: ${err.message || err}`);
+    console.error('[Quizora AI Debug] Session or prompt generation error:', err);
+    if (err.message === 'API_UNAVAILABLE') {
+      throw err;
+    }
+    throw new Error(`SESSION_ERROR:${err.message || err}`);
   } finally {
-    if (tickerTimer) clearInterval(tickerTimer);
     if (session && typeof session.destroy === 'function') {
       try {
         session.destroy();
