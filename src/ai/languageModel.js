@@ -129,7 +129,7 @@ export function generateFallbackMCQs() {
 }
 
 /**
- * Generates 5 MCQs using Chrome Built-in LanguageModel API with visible progress & timeouts.
+ * Generates 5 MCQs using Chrome Built-in LanguageModel API with visible progress & generous timeouts.
  * 
  * @param {string} passage - The source passage
  * @param {Function} onProgress - Detailed step progress callback
@@ -162,7 +162,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
     );
   }
 
-  // Step 2: Session Initialization with 12s timeout
+  // Step 2: Session Initialization with 25s timeout
   onProgress({
     step: 2,
     totalSteps: 4,
@@ -173,6 +173,8 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   });
 
   let session = null;
+  let tickerTimer = null;
+
   try {
     const createOptions = {
       systemPrompt: SYSTEM_PROMPT
@@ -208,31 +210,46 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
       }
     };
 
-    // 12 second timeout on session creation to prevent hanging
+    // 25 second timeout on session creation
     session = await withTimeout(
       lm.create(createOptions),
-      12000,
-      'Model session initialization timed out (12s). Gemini Nano weights may be downloading or busy.'
+      25000,
+      'Model session initialization timed out (25s). Gemini Nano weights may be downloading (~1.5GB) or initializing GPU shaders.'
     );
 
-    // Step 3: Prompting Gemini Nano with 15s timeout
+    // Step 3: Prompting Gemini Nano with 45s timeout and live ticker
+    let secondsElapsed = 0;
     onProgress({
       step: 3,
       totalSteps: 4,
       percent: 75,
       status: 'generating',
       stepName: 'Step 3 of 4: Prompting Gemini Nano',
-      text: 'Sending prompt & JSON Schema to Chrome local LanguageModel...'
+      text: 'Sending prompt & JSON Schema to Chrome local LanguageModel (0s)...'
     });
+
+    tickerTimer = setInterval(() => {
+      secondsElapsed += 1;
+      onProgress({
+        step: 3,
+        totalSteps: 4,
+        percent: Math.min(75 + Math.round((secondsElapsed / 45) * 20), 95),
+        status: 'generating',
+        stepName: 'Step 3 of 4: Gemini Nano Generating MCQs',
+        text: `On-device Gemini Nano model inferencing... (${secondsElapsed}s elapsed)`
+      });
+    }, 1000);
 
     const promptText = buildMCQPrompt(passage);
     
-    // 15 second timeout on prompt execution
+    // 45 second timeout on prompt execution
     const rawResult = await withTimeout(
       session.prompt(promptText),
-      15000,
-      'Gemini Nano inference timed out (15s). Chrome on-device model took too long to respond.'
+      45000,
+      'Gemini Nano inference timed out (45s). Chrome on-device model took too long to respond on local hardware.'
     );
+
+    if (tickerTimer) clearInterval(tickerTimer);
 
     // Step 4: Complete
     onProgress({
@@ -246,9 +263,11 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
 
     return rawResult;
   } catch (err) {
+    if (tickerTimer) clearInterval(tickerTimer);
     console.warn('LanguageModel execution warning/error:', err);
     throw err;
   } finally {
+    if (tickerTimer) clearInterval(tickerTimer);
     if (session?.destroy) {
       try { session.destroy(); } catch (e) {}
     }
