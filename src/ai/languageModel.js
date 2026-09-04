@@ -2,7 +2,6 @@ import { buildMCQPrompt, SYSTEM_PROMPT } from './prompts.js';
 
 /**
  * Detects Chrome's built-in LanguageModel / Prompt API in global scope.
- * Supports standard `ai.languageModel` or `LanguageModel` per Chrome Built-in AI specification.
  */
 function getLanguageModelApi() {
   if (typeof LanguageModel !== 'undefined') return LanguageModel;
@@ -13,8 +12,6 @@ function getLanguageModelApi() {
 
 /**
  * Checks Chrome Built-in LanguageModel availability state before sending any passage.
- * 
- * @returns {Promise<{ status: 'available'|'downloadable'|'unavailable'|'not_supported', rawStatus: string, message: string }>}
  */
 export async function checkModelAvailability() {
   const lm = getLanguageModelApi();
@@ -70,12 +67,15 @@ export async function checkModelAvailability() {
 
 /**
  * Correctly consumes Gemini Nano stream by accumulating all incoming chunks into fullResponse.
+ * Supports dynamic question counts and excluding existing questions.
  * 
  * @param {string} passage - Source study passage text
- * @param {Function} onProgress - Status callback: ({ status, text, promptText, rawOutput, chunkCount, lastChunk })
+ * @param {number} count - Number of questions requested
+ * @param {Array} existingQuestions - Existing questions array to avoid duplicates
+ * @param {Function} onProgress - Status callback
  * @returns {Promise<{ promptText: string, rawOutput: string, chunkCount: number }>}
  */
-export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
+export async function generateMCQsWithLocalAI(passage, count = 5, existingQuestions = [], onProgress = () => {}) {
   const lm = getLanguageModelApi();
 
   onProgress({
@@ -100,7 +100,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   }
 
   let session = null;
-  const promptText = buildMCQPrompt(passage);
+  const promptText = buildMCQPrompt(passage, count, existingQuestions);
 
   try {
     const createOptions = {
@@ -132,7 +132,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
 
     onProgress({
       status: 'generating',
-      text: 'Generating questions...',
+      text: existingQuestions.length > 0 ? 'Generating more questions...' : 'Generating questions...',
       promptText
     });
 
@@ -149,7 +149,6 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
         chunkCount++;
         lastChunk = chunk;
 
-        // Correctly handle both cumulative snapshot chunks and incremental delta chunks
         if (fullResponse && chunk.startsWith(fullResponse)) {
           fullResponse = chunk;
         } else {
@@ -158,7 +157,7 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
 
         onProgress({
           status: 'generating',
-          text: 'Generating questions...',
+          text: existingQuestions.length > 0 ? 'Generating more questions...' : 'Generating questions...',
           promptText,
           rawOutput: fullResponse,
           chunkCount,

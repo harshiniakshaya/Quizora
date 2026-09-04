@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
 import QuestionCard from './QuestionCard.jsx';
-import { Award, CheckCircle2, RotateCcw } from 'lucide-react';
+import { Award, CheckCircle2, RotateCcw, PlusCircle } from 'lucide-react';
 
-export default function Quiz({ questions, onGenerateAgain }) {
+export default function Quiz({ questions, onGenerateNew, onGenerateMore }) {
   const [answeredState, setAnsweredState] = useState({});
 
   const handleAnswerSubmitted = (index, isCorrect) => {
@@ -23,7 +23,7 @@ export default function Quiz({ questions, onGenerateAgain }) {
       <div className="bg-slate-900/90 border border-slate-800 rounded-xl p-3 flex items-center justify-between shadow-sm">
         <div>
           <h2 className="text-xs font-bold text-slate-100 flex items-center gap-1.5 uppercase tracking-wider">
-            <Award className="text-cyan-400" size={16} /> 5 Active Recall MCQs
+            <Award className="text-cyan-400" size={16} /> {totalQuestions} Active Recall MCQs
           </h2>
           <p className="text-[11px] text-slate-400 mt-0.5">
             {isComplete ? 'Quiz Finished!' : `${answeredCount} of ${totalQuestions} questions answered`}
@@ -35,7 +35,7 @@ export default function Quiz({ questions, onGenerateAgain }) {
         </div>
       </div>
 
-      {/* 5 Questions */}
+      {/* Questions List */}
       <div className="space-y-4">
         {questions.map((q, idx) => (
           <QuestionCard
@@ -48,7 +48,7 @@ export default function Quiz({ questions, onGenerateAgain }) {
         ))}
       </div>
 
-      {/* Completion Card */}
+      {/* Completion Summary */}
       {isComplete && (
         <div className="bg-emerald-950/30 border border-emerald-500/40 rounded-xl p-4 text-center space-y-2">
           <div className="flex justify-center text-emerald-400">
@@ -61,14 +61,24 @@ export default function Quiz({ questions, onGenerateAgain }) {
         </div>
       )}
 
-      {/* Generate Again Action */}
-      <div className="sticky bottom-2 pt-2 bg-slate-950/80 backdrop-blur-md">
+      {/* Dual Action Buttons: Generate New vs Generate More */}
+      <div className="sticky bottom-2 pt-2 bg-slate-950/90 backdrop-blur-md grid grid-cols-2 gap-2">
         <button
-          onClick={onGenerateAgain}
-          className="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-950 flex items-center justify-center gap-2 transition-all"
+          onClick={onGenerateNew}
+          className="py-2.5 bg-gradient-to-r from-indigo-600 to-indigo-700 hover:from-indigo-500 hover:to-indigo-600 text-white font-bold text-xs rounded-xl shadow-lg shadow-indigo-950 flex items-center justify-center gap-1.5 transition-all"
+          title="Replace current questions with a fresh set"
         >
-          <RotateCcw size={15} />
-          <span>Generate Again (New 5 Questions)</span>
+          <RotateCcw size={14} />
+          <span>Generate New</span>
+        </button>
+
+        <button
+          onClick={onGenerateMore}
+          className="py-2.5 bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white font-bold text-xs rounded-xl shadow-lg shadow-cyan-950 flex items-center justify-center gap-1.5 transition-all"
+          title="Append additional new questions without duplicates"
+        >
+          <PlusCircle size={14} />
+          <span>Generate More</span>
         </button>
       </div>
     </div>
