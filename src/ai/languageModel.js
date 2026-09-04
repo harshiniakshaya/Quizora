@@ -67,11 +67,11 @@ export async function checkModelAvailability() {
 }
 
 /**
- * Generates 5 MCQs using Chrome Built-in LanguageModel API (Gemini Nano) on-device.
+ * Generates 5 MCQs using Chrome Built-in LanguageModel API with live streaming progress.
  * 
  * @param {string} passage - Source study passage
- * @param {Function} onProgress - Status callback: ({ status, text })
- * @returns {Promise<string>} Raw JSON response string from Chrome Gemini Nano
+ * @param {Function} onProgress - Detailed status callback
+ * @returns {Promise<string>} Raw JSON response string
  */
 export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   const lm = getLanguageModelApi();
@@ -85,7 +85,8 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   // 1. Status: Checking availability...
   onProgress({
     status: 'checking',
-    text: 'Checking availability...'
+    text: 'Checking availability...',
+    percent: 10
   });
 
   const availability = await checkModelAvailability();
@@ -96,57 +97,105 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
     );
   }
 
-  // 2. Status: Preparing on-device AI... (if model needs downloading/initialization)
+  // 2. Status: Preparing on-device AI... (if downloadable/initializing)
   if (availability.status === 'downloadable') {
     onProgress({
       status: 'preparing',
-      text: 'Preparing on-device AI...'
+      text: 'Preparing on-device AI...',
+      percent: 30
     });
   }
 
   let session = null;
+  let tickerTimer = null;
+
   try {
     const createOptions = {
-      systemPrompt: SYSTEM_PROMPT
-    };
-
-    // Monitor Chrome's native model preparation/downloading process
-    createOptions.monitor = (m) => {
-      if (m && typeof m.addEventListener === 'function') {
-        m.addEventListener('downloadprogress', (e) => {
-          if (e.total > 0) {
-            const pct = Math.round((e.loaded / e.total) * 100);
-            onProgress({
-              status: 'preparing',
-              text: `Preparing on-device AI... (${pct}% downloaded)`
-            });
-          } else {
-            onProgress({
-              status: 'preparing',
-              text: 'Preparing on-device AI...'
-            });
-          }
-        });
+      systemPrompt: SYSTEM_PROMPT,
+      monitor: (m) => {
+        if (m && typeof m.addEventListener === 'function') {
+          m.addEventListener('downloadprogress', (e) => {
+            if (e.total > 0) {
+              const pct = Math.round((e.loaded / e.total) * 100);
+              onProgress({
+                status: 'preparing',
+                text: `Preparing on-device AI... (${pct}% downloaded)`,
+                percent: Math.min(30 + Math.round(pct * 0.4), 70)
+              });
+            } else {
+              onProgress({
+                status: 'preparing',
+                text: 'Preparing on-device AI...',
+                percent: 40
+              });
+            }
+          });
+        }
       }
     };
 
-    // Create session managed natively by Chrome
     session = await lm.create(createOptions);
 
-    // 3. Status: Generating questions...
+    // 3. Status: Generating questions... with live streaming & seconds elapsed counter
+    let startTime = Date.now();
+    let charCount = 0;
+    let fullOutput = '';
+
     onProgress({
       status: 'generating',
-      text: 'Generating questions...'
+      text: 'Generating questions... (0s elapsed)',
+      percent: 50,
+      charCount: 0
     });
 
     const promptText = buildMCQPrompt(passage);
-    const rawResult = await session.prompt(promptText);
 
-    return rawResult;
+    // Use promptStreaming for real-time live token output if available
+    if (typeof session.promptStreaming === 'function') {
+      const stream = session.promptStreaming(promptText);
+      
+      for await (const chunk of stream) {
+        fullOutput = chunk;
+        charCount = chunk.length;
+        const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
+        // Estimate ~1200 characters for full 5 MCQ JSON response
+        const estPct = Math.min(50 + Math.round((charCount / 1200) * 45), 95);
+
+        onProgress({
+          status: 'generating',
+          text: `Generating questions... (${elapsedSec}s elapsed • ${charCount} characters streamed)`,
+          percent: estPct,
+          charCount: charCount
+        });
+      }
+    } else {
+      // Ticker fallback if promptStreaming is not exposed
+      tickerTimer = setInterval(() => {
+        const elapsedSec = Math.floor((Date.now() - startTime) / 1000);
+        onProgress({
+          status: 'generating',
+          text: `Generating questions... (${elapsedSec}s elapsed)`,
+          percent: Math.min(50 + elapsedSec * 3, 90)
+        });
+      }, 1000);
+
+      fullOutput = await session.prompt(promptText);
+      if (tickerTimer) clearInterval(tickerTimer);
+    }
+
+    onProgress({
+      status: 'validating',
+      text: 'Validating questions...',
+      percent: 98
+    });
+
+    return fullOutput;
   } catch (err) {
+    if (tickerTimer) clearInterval(tickerTimer);
     console.error('Chrome LanguageModel execution error:', err);
     throw new Error(`On-device AI generation error: ${err.message || err}`);
   } finally {
+    if (tickerTimer) clearInterval(tickerTimer);
     if (session && typeof session.destroy === 'function') {
       try {
         session.destroy();

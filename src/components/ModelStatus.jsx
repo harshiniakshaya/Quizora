@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Cpu, AlertCircle, RefreshCw, ShieldCheck, ChevronDown, ChevronUp } from 'lucide-react';
+import { Cpu, AlertCircle, RefreshCw, ShieldCheck, ChevronDown, ChevronUp, Sparkles } from 'lucide-react';
 
 export default function ModelStatus({ status, progress, error, onRetry }) {
   const [showTroubleshooting, setShowTroubleshooting] = useState(false);
@@ -13,23 +13,45 @@ export default function ModelStatus({ status, progress, error, onRetry }) {
           </div>
           <div>
             <h3 className="text-xs font-bold text-slate-100 uppercase tracking-wider">100% On-Device Privacy</h3>
-            <p className="text-xs text-slate-400 mt-0.5">Powered by Chrome's built-in LanguageModel / Gemini Nano. No cloud server or API key required.</p>
+            <p className="text-xs text-slate-400 mt-0.5">Powered by Chrome's built-in LanguageModel / Gemini Nano. Zero remote server calls or API keys.</p>
           </div>
         </div>
       </div>
     );
   }
 
-  if (['checking', 'preparing', 'generating'].includes(status)) {
+  if (['checking', 'preparing', 'generating', 'validating'].includes(status)) {
     return (
-      <div className="bg-slate-900/90 border border-indigo-500/30 rounded-xl p-4 shadow-md space-y-2.5">
-        <div className="flex items-center gap-2 text-cyan-400 text-xs font-bold">
-          <Cpu size={16} className="animate-spin text-indigo-400" />
-          <span>{progress.text || 'Processing on-device AI...'}</span>
+      <div className="bg-slate-900/90 border border-indigo-500/30 rounded-xl p-4 shadow-md space-y-3">
+        <div className="flex items-center justify-between">
+          <span className="text-xs font-bold text-cyan-400 flex items-center gap-1.5">
+            <Cpu size={16} className="animate-spin text-indigo-400" />
+            <span>{progress.text || 'Generating questions...'}</span>
+          </span>
+          {progress.percent && (
+            <span className="text-xs font-mono font-bold text-indigo-300 bg-indigo-950 px-2 py-0.5 rounded border border-indigo-800/50">
+              {progress.percent}%
+            </span>
+          )}
         </div>
 
-        <div className="w-full bg-slate-800 h-1.5 rounded-full overflow-hidden">
-          <div className="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 animate-pulse" style={{ width: '100%' }} />
+        {/* Live Progress Bar */}
+        <div className="w-full bg-slate-800 h-2 rounded-full overflow-hidden border border-slate-700/50">
+          <div 
+            className="h-full bg-gradient-to-r from-indigo-500 via-cyan-400 to-emerald-400 transition-all duration-200 ease-out" 
+            style={{ width: `${progress.percent || 40}%` }} 
+          />
+        </div>
+
+        {/* Streaming Info Notice */}
+        <div className="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+          <span className="flex items-center gap-1">
+            <Sparkles size={12} className="text-cyan-400" />
+            <span>Chrome Gemini Nano on-device LLM active</span>
+          </span>
+          <span className="font-mono text-cyan-300">
+            {progress.charCount ? `${progress.charCount} chars streamed` : 'Processing tokens...'}
+          </span>
         </div>
       </div>
     );
