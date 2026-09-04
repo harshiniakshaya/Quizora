@@ -1,26 +1,33 @@
 /**
- * Concise system instruction for Chrome LanguageModel (Gemini Nano)
+ * System prompt for Chrome LanguageModel (Gemini Nano)
  */
-export const SYSTEM_PROMPT = `You are Quizora AI. Create 5 multiple choice questions in valid JSON format based on the passage provided. Return ONLY a JSON array.`;
+export const SYSTEM_PROMPT = `You are Quizora, an on-device AI study assistant. Generate exactly 5 multiple-choice questions from the passage provided. Return ONLY valid JSON.`;
 
 /**
- * Compact prompt builder optimized for Chrome Gemini Nano's token context window.
+ * Builds prompt string for Chrome Gemini Nano.
  * 
- * @param {string} passage - The source study material text
- * @returns {string} Structured prompt
+ * @param {string} passage - Source study passage text
+ * @returns {string} Prompt string
  */
 export function buildMCQPrompt(passage) {
-  return `Read this passage and generate 5 multiple choice questions:
+  return `Read this technical passage and generate 5 multiple choice questions:
 
 "${passage}"
 
-Format as a JSON array of 5 objects with keys:
-- "question": string
-- "options": array of 4 strings
-- "correctAnswer": string (must match one option verbatim)
-- "explanation": string
-- "difficulty": "easy" | "medium" | "hard"
-- "source": string quote from text
+Return a JSON object matching this structure:
+{
+  "questions": [
+    {
+      "question": "question text",
+      "options": ["option 0", "option 1", "option 2", "option 3"],
+      "correctAnswer": 0,
+      "explanation": "explanation why answer is correct",
+      "difficulty": "medium",
+      "sourceQuote": "exact quote from passage"
+    }
+  ]
+}
 
-Return JSON array only:`;
+Ensure "correctAnswer" is the 0-based index (0, 1, 2, or 3) of the correct option.
+Return JSON only:`;
 }

@@ -1,14 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { SAMPLE_PASSAGE } from './data/sampleContent.js';
-import { generateMCQsWithLocalAI, checkModelAvailability, generateFallbackMCQs, triggerModelDownload } from './ai/languageModel.js';
+import { generateMCQsWithLocalAI, checkModelAvailability } from './ai/languageModel.js';
 import { validateQuizResponse } from './validation/quizValidator.js';
 import ModelStatus from './components/ModelStatus.jsx';
 import Quiz from './components/Quiz.jsx';
-import { Sparkles, BookOpen, ShieldCheck, ChevronDown, ChevronUp, Cpu, Zap, RefreshCw } from 'lucide-react';
+import { Sparkles, BookOpen, ShieldCheck, ChevronDown, ChevronUp, Cpu } from 'lucide-react';
 
 export default function SidePanel() {
   const [modelStatus, setModelStatus] = useState('idle');
-  const [progress, setProgress] = useState({ step: 1, totalSteps: 4, percent: 0, text: '' });
+  const [progress, setProgress] = useState({ text: '' });
   const [errorMessage, setErrorMessage] = useState('');
   const [questions, setQuestions] = useState([]);
   const [showPassage, setShowPassage] = useState(true);
@@ -28,7 +28,7 @@ export default function SidePanel() {
     setErrorMessage('');
     setQuestions([]);
     setModelStatus('checking');
-    setProgress({ step: 1, totalSteps: 4, percent: 15, text: 'Checking Chrome local AI availability...' });
+    setProgress({ text: 'Checking availability...' });
 
     try {
       const rawResponse = await generateMCQsWithLocalAI(SAMPLE_PASSAGE.content, (prog) => {
@@ -47,40 +47,8 @@ export default function SidePanel() {
     } catch (err) {
       console.error('Quiz Generation Error:', err);
       setModelStatus('error');
-      setErrorMessage(err.message || 'Generation error');
+      setErrorMessage(err.message || 'On-device AI generation failed.');
     }
-  };
-
-  const handleTriggerDownload = async () => {
-    setErrorMessage('');
-    setModelStatus('downloading');
-    try {
-      await triggerModelDownload((prog) => {
-        setProgress(prog);
-        if (prog.status) setModelStatus(prog.status);
-      });
-      // Automatically proceed to MCQ generation upon download completion
-      handleGenerateMCQs();
-    } catch (err) {
-      setModelStatus('error');
-      setErrorMessage(err.message || 'Model download failed.');
-    }
-  };
-
-  const handleUseFallback = () => {
-    setErrorMessage('');
-    setModelStatus('validating');
-    setProgress({ step: 4, totalSteps: 4, percent: 100, text: 'Generating 5 MCQs using instant local rule engine...' });
-    
-    setTimeout(() => {
-      const fallbackRaw = generateFallbackMCQs();
-      const validation = validateQuizResponse(fallbackRaw);
-      if (validation.valid) {
-        setQuestions(validation.data);
-        setModelStatus('ready');
-        setShowPassage(false);
-      }
-    }, 200);
   };
 
   return (
@@ -130,35 +98,23 @@ export default function SidePanel() {
           )}
         </section>
 
-        {/* Model Status & Visible Step-by-Step Progress */}
+        {/* Model Status */}
         <ModelStatus
           status={modelStatus}
           progress={progress}
           error={errorMessage}
           onRetry={handleGenerateMCQs}
-          onUseFallback={handleUseFallback}
-          onTriggerDownload={handleTriggerDownload}
         />
 
-        {/* Generate MCQs Action Buttons */}
-        {questions.length === 0 && !['generating', 'checking', 'preparing', 'downloading'].includes(modelStatus) && (
-          <div className="space-y-2">
-            <button
-              onClick={handleGenerateMCQs}
-              className="w-full py-3 bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-extrabold rounded-xl shadow-lg shadow-indigo-950 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99]"
-            >
-              <Cpu size={16} />
-              <span>Generate 5 MCQs (Chrome Gemini Nano)</span>
-            </button>
-
-            <button
-              onClick={handleUseFallback}
-              className="w-full py-2 bg-slate-900 hover:bg-slate-850 text-slate-300 border border-slate-800 text-xs font-semibold rounded-xl flex items-center justify-center gap-1.5 transition-all"
-            >
-              <Zap size={14} className="text-amber-400" />
-              <span>Instant Offline Generator (Demo)</span>
-            </button>
-          </div>
+        {/* Generate MCQs Action Button */}
+        {questions.length === 0 && !['generating', 'checking', 'preparing'].includes(modelStatus) && (
+          <button
+            onClick={handleGenerateMCQs}
+            className="w-full py-3 bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-extrabold rounded-xl shadow-lg shadow-indigo-950 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99]"
+          >
+            <Cpu size={16} />
+            <span>Generate MCQs</span>
+          </button>
         )}
 
         {/* Active Quiz View */}
@@ -170,7 +126,7 @@ export default function SidePanel() {
       {/* Footer */}
       <footer className="pt-2 border-t border-slate-900 text-center">
         <p className="text-[10px] text-slate-500 font-medium">
-          Quizora Phase 1 MVP • 100% On-Device Local AI
+          Quizora Phase 1 MVP • 100% On-Device Local AI (Gemini Nano)
         </p>
       </footer>
     </div>
