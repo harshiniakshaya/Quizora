@@ -4,7 +4,7 @@ import { generateMCQsWithLocalAI, checkModelAvailability } from './ai/languageMo
 import { validateQuizResponse } from './validation/quizValidator.js';
 import ModelStatus from './components/ModelStatus.jsx';
 import Quiz from './components/Quiz.jsx';
-import { Sparkles, BookOpen, ShieldCheck, ChevronDown, ChevronUp, Cpu, Terminal, AlertCircle, FileText } from 'lucide-react';
+import { Sparkles, BookOpen, ShieldCheck, ChevronDown, ChevronUp, Cpu, Terminal, AlertCircle, FileText, Layers } from 'lucide-react';
 
 export default function SidePanel() {
   const [modelStatus, setModelStatus] = useState('idle');
@@ -13,10 +13,12 @@ export default function SidePanel() {
   const [questions, setQuestions] = useState([]);
   const [showPassage, setShowPassage] = useState(true);
 
-  // Debugging Inspection State
+  // Debugging Stream Inspector State
   const [debugData, setDebugData] = useState({
     promptSent: '',
-    rawResponse: '',
+    accumulatedResponse: '',
+    chunkCount: 0,
+    lastChunk: '',
     charCount: 0,
     validationError: ''
   });
@@ -37,29 +39,37 @@ export default function SidePanel() {
     setQuestions([]);
     setModelStatus('checking');
     setProgress({ text: 'Checking on-device AI...' });
-    setDebugData({ promptSent: '', rawResponse: '', charCount: 0, validationError: '' });
+    setDebugData({ promptSent: '', accumulatedResponse: '', chunkCount: 0, lastChunk: '', charCount: 0, validationError: '' });
 
     try {
-      const { promptText, rawOutput } = await generateMCQsWithLocalAI(SAMPLE_PASSAGE.content, (prog) => {
+      const { promptText, rawOutput, chunkCount } = await generateMCQsWithLocalAI(SAMPLE_PASSAGE.content, (prog) => {
         setProgress(prog);
         if (prog.status) setModelStatus(prog.status);
-        if (prog.promptText || prog.rawOutput) {
+        
+        // Accumulate and update live streaming debug view
+        if (prog.rawOutput || prog.promptText) {
           setDebugData(prev => ({
             ...prev,
             promptSent: prog.promptText || prev.promptSent,
-            rawResponse: prog.rawOutput || prev.rawResponse,
+            accumulatedResponse: prog.rawOutput || prev.accumulatedResponse,
+            chunkCount: prog.chunkCount || prev.chunkCount,
+            lastChunk: prog.lastChunk || prev.lastChunk,
             charCount: prog.rawOutput ? prog.rawOutput.length : prev.charCount
           }));
         }
       });
 
-      setDebugData({
+      // Stream completely finished! Set final accumulated response
+      setDebugData(prev => ({
+        ...prev,
         promptSent: promptText,
-        rawResponse: rawOutput,
+        accumulatedResponse: rawOutput,
+        chunkCount: chunkCount || prev.chunkCount,
         charCount: rawOutput ? rawOutput.length : 0,
         validationError: ''
-      });
+      }));
 
+      // Parse and validate ONLY after stream finishes completely
       const validation = validateQuizResponse(rawOutput);
 
       if (!validation.valid) {
@@ -93,10 +103,10 @@ export default function SidePanel() {
           </div>
           <div>
             <h1 className="text-base font-extrabold bg-gradient-to-r from-white via-cyan-100 to-indigo-200 bg-clip-text text-transparent">
-              Quizora [DEBUG MODE]
+              Quizora [STREAM DEBUG]
             </h1>
             <p className="text-[11px] text-amber-400 font-medium flex items-center gap-1">
-              <Terminal size={12} /> Inspecting Raw Gemini Nano I/O
+              <Terminal size={12} /> Accumulating Stream Chunks
             </p>
           </div>
         </div>
@@ -147,19 +157,19 @@ export default function SidePanel() {
             className="w-full py-3 bg-gradient-to-r from-indigo-600 via-indigo-500 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-extrabold rounded-xl shadow-lg shadow-indigo-950 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99]"
           >
             <Cpu size={16} />
-            <span>Generate MCQs (Inspect Raw Output)</span>
+            <span>Generate MCQs (Stream Accumulator)</span>
           </button>
         )}
 
-        {/* Debug Inspector Card (Prompt & Raw Response) */}
-        {(debugData.promptSent || debugData.rawResponse || debugData.validationError) && (
+        {/* Debug Stream Inspector Card */}
+        {(debugData.promptSent || debugData.accumulatedResponse || debugData.validationError) && (
           <section className="bg-slate-900 border border-indigo-500/40 rounded-xl p-3 shadow-md space-y-3 font-mono text-[11px]">
             <div className="flex items-center justify-between border-b border-slate-800 pb-2">
               <span className="font-bold text-cyan-400 flex items-center gap-1.5">
-                <Terminal size={14} /> Gemini Nano Debug Inspector
+                <Layers size={14} /> Stream Inspector ({debugData.chunkCount} chunks)
               </span>
               <span className="text-[10px] text-amber-300 bg-amber-950/80 px-2 py-0.5 rounded border border-amber-800/60 font-bold">
-                Length: {debugData.charCount} chars
+                Total Length: {debugData.charCount} chars
               </span>
             </div>
 
@@ -173,26 +183,38 @@ export default function SidePanel() {
               </div>
             )}
 
-            {/* 1. Prompt Sent */}
-            {debugData.promptSent && (
+            {/* Latest Chunk Received */}
+            {debugData.lastChunk && (
               <div className="space-y-1">
-                <span className="text-slate-400 font-bold flex items-center gap-1">
-                  <FileText size={12} className="text-indigo-400" /> 1. Exact Prompt Sent:
+                <span className="text-slate-400 font-bold flex items-center gap-1 text-[10px]">
+                  <Terminal size={11} className="text-amber-400" /> Latest Chunk #{debugData.chunkCount} ({debugData.lastChunk.length} chars):
                 </span>
-                <pre className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/90 text-slate-200 max-h-36 overflow-y-auto whitespace-pre-wrap break-all leading-snug">
-                  {debugData.promptSent}
+                <pre className="bg-slate-950 p-2 rounded border border-slate-800 text-amber-300 max-h-20 overflow-y-auto whitespace-pre-wrap break-all leading-snug text-[10px]">
+                  {debugData.lastChunk}
                 </pre>
               </div>
             )}
 
-            {/* 2. Raw Response Received */}
-            {debugData.rawResponse && (
+            {/* Final Accumulated Response */}
+            {debugData.accumulatedResponse && (
               <div className="space-y-1">
                 <span className="text-slate-400 font-bold flex items-center gap-1">
-                  <Terminal size={12} className="text-emerald-400" /> 2. Raw Response Received ({debugData.charCount} chars):
+                  <Terminal size={12} className="text-emerald-400" /> Complete Accumulated Response ({debugData.charCount} chars):
                 </span>
-                <pre className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/90 text-emerald-300 max-h-56 overflow-y-auto whitespace-pre-wrap break-all leading-snug">
-                  {debugData.rawResponse}
+                <pre className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/90 text-emerald-300 max-h-64 overflow-y-auto whitespace-pre-wrap break-all leading-snug">
+                  {debugData.accumulatedResponse}
+                </pre>
+              </div>
+            )}
+
+            {/* Exact Prompt Sent */}
+            {debugData.promptSent && (
+              <div className="space-y-1 pt-1 border-t border-slate-800/60">
+                <span className="text-slate-400 font-bold flex items-center gap-1">
+                  <FileText size={12} className="text-indigo-400" /> Exact Prompt Sent:
+                </span>
+                <pre className="bg-slate-950 p-2.5 rounded-lg border border-slate-800/90 text-slate-300 max-h-28 overflow-y-auto whitespace-pre-wrap break-all leading-snug text-[10px]">
+                  {debugData.promptSent}
                 </pre>
               </div>
             )}
@@ -208,7 +230,7 @@ export default function SidePanel() {
       {/* Footer */}
       <footer className="pt-2 border-t border-slate-900 text-center">
         <p className="text-[10px] text-slate-500 font-medium">
-          Quizora Phase 1 MVP • Debugging Mode Active
+          Quizora Phase 1 MVP • Stream Accumulator Active
         </p>
       </footer>
     </div>

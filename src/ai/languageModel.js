@@ -69,11 +69,11 @@ export async function checkModelAvailability() {
 }
 
 /**
- * Executes Gemini Nano generation and captures full prompt and raw response for UI inspection.
+ * Correctly consumes Gemini Nano stream by accumulating all incoming chunks into fullResponse.
  * 
  * @param {string} passage - Source study passage text
- * @param {Function} onProgress - Status callback: ({ status, text, promptText, rawOutput })
- * @returns {Promise<{ promptText: string, rawOutput: string }>}
+ * @param {Function} onProgress - Status callback: ({ status, text, promptText, rawOutput, chunkCount, lastChunk })
+ * @returns {Promise<{ promptText: string, rawOutput: string, chunkCount: number }>}
  */
 export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
   const lm = getLanguageModelApi();
@@ -136,29 +136,47 @@ export async function generateMCQsWithLocalAI(passage, onProgress = () => {}) {
       promptText
     });
 
-    console.log('[Quizora AI Debug] Sending passage prompt to Gemini Nano on-device LLM...');
-    let rawOutput = '';
+    console.log('[Quizora AI Debug] Streaming prompt to Gemini Nano on-device LLM...');
+    
+    let fullResponse = '';
+    let chunkCount = 0;
+    let lastChunk = '';
 
     if (typeof session.promptStreaming === 'function') {
       const stream = session.promptStreaming(promptText);
       for await (const chunk of stream) {
-        rawOutput = chunk;
+        if (!chunk) continue;
+        chunkCount++;
+        lastChunk = chunk;
+
+        // Correctly handle both cumulative snapshot chunks and incremental delta chunks
+        if (fullResponse && chunk.startsWith(fullResponse)) {
+          fullResponse = chunk;
+        } else {
+          fullResponse += chunk;
+        }
+
         onProgress({
           status: 'generating',
           text: 'Generating questions...',
           promptText,
-          rawOutput
+          rawOutput: fullResponse,
+          chunkCount,
+          lastChunk
         });
       }
     } else {
-      rawOutput = await session.prompt(promptText);
+      fullResponse = await session.prompt(promptText);
+      chunkCount = 1;
+      lastChunk = fullResponse;
     }
 
-    console.log('[Quizora AI Debug] Full raw response received length:', rawOutput ? rawOutput.length : 0);
+    console.log(`[Quizora AI Debug] Stream finished! Total chunks: ${chunkCount}, Accumulated response length: ${fullResponse.length} chars`);
 
     return {
       promptText,
-      rawOutput
+      rawOutput: fullResponse,
+      chunkCount
     };
   } catch (err) {
     console.error('[Quizora AI Debug] Session or prompt generation error:', err);
