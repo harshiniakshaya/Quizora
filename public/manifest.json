@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Quizora - Privacy-First Local AI MCQ Generator",
+  "version": "1.0.0",
+  "description": "Generate structured multiple choice quiz questions using Chrome's built-in on-device LanguageModel / Gemini Nano.",
+  "permissions": [
+    "sidePanel"
+  ],
+  "action": {
+    "default_title": "Open Quizora Side Panel"
+  },
+  "side_panel": {
+    "default_path": "index.html"
+  }
+}

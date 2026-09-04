@@ -1,0 +1,2 @@
+# Quizora Phase 1 Python Dependencies
+# (Primary application is React / Manifest V3 extension built with Vite & npm)
