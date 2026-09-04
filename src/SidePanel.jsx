@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { SAMPLE_PASSAGE } from './data/sampleContent.js';
-import { generateMCQsWithLocalAI, checkModelAvailability, generateFallbackMCQs } from './ai/languageModel.js';
+import { generateMCQsWithLocalAI, checkModelAvailability, generateFallbackMCQs, triggerModelDownload } from './ai/languageModel.js';
 import { validateQuizResponse } from './validation/quizValidator.js';
 import ModelStatus from './components/ModelStatus.jsx';
 import Quiz from './components/Quiz.jsx';
@@ -48,6 +48,22 @@ export default function SidePanel() {
       console.error('Quiz Generation Error:', err);
       setModelStatus('error');
       setErrorMessage(err.message || 'Generation error');
+    }
+  };
+
+  const handleTriggerDownload = async () => {
+    setErrorMessage('');
+    setModelStatus('downloading');
+    try {
+      await triggerModelDownload((prog) => {
+        setProgress(prog);
+        if (prog.status) setModelStatus(prog.status);
+      });
+      // Automatically proceed to MCQ generation upon download completion
+      handleGenerateMCQs();
+    } catch (err) {
+      setModelStatus('error');
+      setErrorMessage(err.message || 'Model download failed.');
     }
   };
 
@@ -121,6 +137,7 @@ export default function SidePanel() {
           error={errorMessage}
           onRetry={handleGenerateMCQs}
           onUseFallback={handleUseFallback}
+          onTriggerDownload={handleTriggerDownload}
         />
 
         {/* Generate MCQs Action Buttons */}

@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Cpu, AlertCircle, Download, RefreshCw, ShieldCheck, ChevronDown, ChevronUp, Zap, CheckCircle2 } from 'lucide-react';
 
-export default function ModelStatus({ status, progress, error, onRetry, onUseFallback }) {
+export default function ModelStatus({ status, progress, error, onRetry, onUseFallback, onTriggerDownload }) {
   const [showTroubleshooting, setShowTroubleshooting] = useState(false);
+  const [showConfirmDownload, setShowConfirmDownload] = useState(false);
 
   if (status === 'idle') {
     return (
@@ -96,29 +97,67 @@ export default function ModelStatus({ status, progress, error, onRetry, onUseFal
 
   if (['error', 'unavailable', 'not_supported'].includes(status)) {
     return (
-      <div className="bg-slate-900 border border-amber-500/40 rounded-xl p-4 shadow-md space-y-3">
+      <div className="bg-slate-900 border border-indigo-500/30 rounded-xl p-4 shadow-md space-y-3">
         <div className="flex items-start gap-3">
-          <div className="p-2 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-400 shrink-0 mt-0.5">
-            <Zap size={20} />
+          <div className="p-2 rounded-lg bg-indigo-500/10 border border-indigo-500/30 text-indigo-400 shrink-0 mt-0.5">
+            <Download size={20} />
           </div>
           <div className="flex-1 min-w-0">
-            <h4 className="text-xs font-bold text-amber-300">
-              {status === 'not_supported' ? 'Chrome Prompt API Disabled' : 'Chrome Gemini Nano Binary Not Downloaded'}
+            <h4 className="text-xs font-bold text-cyan-300">
+              {status === 'not_supported' ? 'Chrome Prompt API Disabled' : 'Gemini Nano Binary Not Downloaded (~1.5GB)'}
             </h4>
             <p className="text-xs text-slate-300 mt-1 leading-relaxed">
-              {error || 'Chrome Gemini Nano weights (~1.5GB) are downloading or missing in chrome://components.'}
+              Chrome's local Gemini Nano model file is not present on disk. You can trigger Chrome to download it (~1.5GB) or use Instant Engine.
             </p>
           </div>
         </div>
 
-        {/* Instant Fallback Engine Button */}
-        <button
-          onClick={onUseFallback}
-          className="w-full py-2.5 bg-gradient-to-r from-amber-500 via-amber-400 to-amber-500 hover:from-amber-400 hover:to-amber-300 text-slate-950 font-extrabold text-xs rounded-xl shadow-lg shadow-amber-950 flex items-center justify-center gap-2 transition-all transform active:scale-[0.99]"
-        >
-          <Zap size={16} />
-          <span>Run Instant Offline Engine (5 MCQs in 0.05s)</span>
-        </button>
+        {/* Trigger Download CTA with User Acknowledgment */}
+        {!showConfirmDownload ? (
+          <div className="space-y-2">
+            <button
+              onClick={() => setShowConfirmDownload(true)}
+              className="w-full py-2.5 bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white font-bold text-xs rounded-xl shadow-lg flex items-center justify-center gap-2 transition-all"
+            >
+              <Download size={15} />
+              <span>Trigger Chrome Gemini Nano Download (~1.5GB)</span>
+            </button>
+
+            <button
+              onClick={onUseFallback}
+              className="w-full py-2 bg-slate-800 hover:bg-slate-750 text-amber-400 border border-amber-500/30 font-bold text-xs rounded-xl flex items-center justify-center gap-1.5 transition-all"
+            >
+              <Zap size={15} />
+              <span>Use Instant Offline Engine (0.05s)</span>
+            </button>
+          </div>
+        ) : (
+          <div className="bg-slate-950 p-3 rounded-xl border border-indigo-500/40 text-xs space-y-2.5 text-slate-200">
+            <p className="font-bold text-cyan-400 flex items-center gap-1">
+              <Download size={14} /> Confirm Chrome Model Download
+            </p>
+            <p className="text-slate-300 text-[11px] leading-relaxed">
+              Chrome will download <strong>~1.5GB</strong> of Gemini Nano model binaries directly into your Chrome browser profile.
+            </p>
+            <div className="flex items-center gap-2 pt-1">
+              <button
+                onClick={() => {
+                  setShowConfirmDownload(false);
+                  if (onTriggerDownload) onTriggerDownload();
+                }}
+                className="flex-1 py-1.5 bg-indigo-600 hover:bg-indigo-500 text-white font-bold rounded-lg text-xs"
+              >
+                Yes, Start Download
+              </button>
+              <button
+                onClick={() => setShowConfirmDownload(false)}
+                className="py-1.5 px-3 bg-slate-800 hover:bg-slate-700 text-slate-300 rounded-lg text-xs"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Toggle Flags Guide */}
         <button
@@ -126,28 +165,18 @@ export default function ModelStatus({ status, progress, error, onRetry, onUseFal
           className="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-medium pt-1"
         >
           {showTroubleshooting ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-          <span>{showTroubleshooting ? 'Hide Setup Guide' : 'How to enable Chrome Gemini Nano weights'}</span>
+          <span>{showTroubleshooting ? 'Hide Setup Guide' : 'Manual Download Guide (chrome://components)'}</span>
         </button>
 
         {showTroubleshooting && (
           <div className="bg-slate-950 p-3 rounded-lg border border-slate-800 text-xs space-y-2 text-slate-300">
-            <p className="font-bold text-cyan-400">To download Gemini Nano weights into Chrome:</p>
+            <p className="font-bold text-cyan-400">Manual Chrome Setup:</p>
             <ol className="list-decimal pl-4 space-y-1.5 text-slate-300">
               <li>Open <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://flags/#prompt-api-for-gemini-nano</code> (Enabled).</li>
               <li>Open <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://flags/#optimization-guide-on-device-model</code> (Enabled BypassPerfRequirement).</li>
-              <li>Relaunch Chrome completely.</li>
-              <li>Go to <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://components</code> and click <strong>Check for update</strong> on <em>Optimization Guide On Device Model</em> to download ~1.5GB binary.</li>
+              <li>Open <code className="bg-slate-800 px-1 py-0.5 rounded text-amber-300 font-mono">chrome://components</code> and click <strong>Check for update</strong> under <em>Optimization Guide On Device Model</em>.</li>
             </ol>
           </div>
-        )}
-
-        {onRetry && (
-          <button
-            onClick={onRetry}
-            className="w-full py-2 bg-slate-800 hover:bg-slate-750 text-slate-300 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-all border border-slate-700"
-          >
-            <RefreshCw size={14} /> Retry Chrome Gemini Nano Detection
-          </button>
         )}
       </div>
     );

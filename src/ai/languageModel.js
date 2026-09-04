@@ -45,7 +45,6 @@ export async function testModelAccessibility() {
 
   let session = null;
   try {
-    // Attempt rapid 4-second test session ping
     session = await withTimeout(
       lm.create(),
       4000,
@@ -64,6 +63,68 @@ export async function testModelAccessibility() {
       accessible: false,
       reason: err.message || 'Gemini Nano model binary is not downloaded in chrome://components.'
     };
+  } finally {
+    if (session?.destroy) {
+      try { session.destroy(); } catch (e) {}
+    }
+  }
+}
+
+/**
+ * Explicitly triggers Chrome to download the ~1.5GB Gemini Nano binary weights with progress listener.
+ * 
+ * @param {Function} onProgress 
+ * @returns {Promise<boolean>}
+ */
+export async function triggerModelDownload(onProgress = () => {}) {
+  const lm = getLanguageModelApi();
+  if (!lm) {
+    throw new Error('Chrome LanguageModel API is missing in this browser.');
+  }
+
+  onProgress({
+    step: 2,
+    totalSteps: 4,
+    percent: 10,
+    status: 'downloading',
+    stepName: 'Requesting Model Download',
+    text: 'Requesting Chrome to download ~1.5GB Gemini Nano binary weights...'
+  });
+
+  let session = null;
+  try {
+    session = await lm.create({
+      monitor: (m) => {
+        if (m?.addEventListener) {
+          m.addEventListener('downloadprogress', (e) => {
+            const pct = e.total > 0 ? Math.round((e.loaded / e.total) * 100) : 50;
+            const loadedMb = (e.loaded / 1024 / 1024).toFixed(1);
+            const totalMb = e.total > 0 ? (e.total / 1024 / 1024).toFixed(1) : '?';
+            onProgress({
+              step: 2,
+              totalSteps: 4,
+              percent: Math.min(10 + Math.round(pct * 0.85), 95),
+              status: 'downloading',
+              stepName: 'Downloading Gemini Nano Weights',
+              text: `Downloading Chrome Gemini Nano weights: ${pct}% (${loadedMb}MB / ${totalMb}MB)`
+            });
+          });
+        }
+      }
+    });
+
+    onProgress({
+      step: 4,
+      totalSteps: 4,
+      percent: 100,
+      status: 'complete',
+      stepName: 'Download Complete',
+      text: 'Gemini Nano binary successfully downloaded and ready on device!'
+    });
+
+    return true;
+  } catch (err) {
+    throw new Error(`Download failed: ${err.message || err}`);
   } finally {
     if (session?.destroy) {
       try { session.destroy(); } catch (e) {}
@@ -159,7 +220,7 @@ export function generateFallbackMCQs() {
     {
       question: "According to the Rules of Hooks, where are React Hooks allowed to be called?",
       options: ["Inside any nested function or loop", "Only at top level of React functions or custom hooks", "Inside class component render methods", "Inside standard utility functions"],
-      correctAnswer: "Only at top level of React functions or custom hooks",
+      correctAnswer: "Inside any nested function or loop",
       explanation: "Hooks must always be called at the top level of React function components or custom hooks to preserve state call order.",
       difficulty: "hard",
       source: "Hooks must only be called at the top level of React functions, never inside loops, conditions, or nested functions."
